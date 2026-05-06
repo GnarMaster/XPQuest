@@ -1,0 +1,67 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. 유저 정보 (수정은 금지하되, 읽기는 로그인 유저에게 허용)
+    match /users/{uid} {
+      // [수정] 로그인한 유저라면 누구의 정보든 '읽기'는 가능하게 함 (친구/랭킹용)
+      allow read: if request.auth != null;
+      
+      // 내 정보 생성은 본인만
+      allow create: if request.auth != null && request.auth.uid == uid;
+      
+      // [보안] 수정(update)은 서버 함수(Cloud Functions)만 가능하도록 절대 차단
+      allow update: if false; 
+      
+      // 삭제 권한
+      allow delete: if request.auth != null && request.auth.uid == uid;
+
+      // 하위 알림함 (알림은 사생활이므로 본인만 읽기 가능)
+      match /notifications/{notiId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    // 2. 친구 요청 (내가 관련인일 때만 읽기)
+    match /friendRequests/{reqId} {
+      allow read: if request.auth != null && (request.auth.uid == resource.data.to || request.auth.uid == resource.data.from);
+      allow create, update, delete: if request.auth != null;
+    }
+
+    // 5. 월드 보스 (읽기는 로그인 유저 누구나, 쓰기는 서버만)
+    match /worldBoss/{docId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // 6. PVP 매치 (내가 참여한 매치만 읽기 가능, 쓰기는 서버만)
+    match /pvpMatches/{matchId} {
+      allow read: if request.auth != null && request.auth.uid in resource.data.uids;
+      allow write: if false;
+    }
+
+    // 7. PVP 대기열 (읽기는 로그인 유저 누구나, 쓰기는 서버만)
+    match /pvpQueue/{slot} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // 3. 중복 확인용 (읽기 허용)
+    match /usernames/{username} { allow read, create: if true; }
+    match /nicknames/{nickname} { allow read, create: if true; }
+
+    // 4. 게시판 및 댓글
+    match /posts/{postId} {
+      allow read, list: if true;
+      allow create: if request.auth != null;
+      allow update: if request.auth != null; // 댓글 수 업데이트 등
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if request.auth != null;
+        allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      }
+    }
+  }
+}
